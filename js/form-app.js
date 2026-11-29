@@ -109,19 +109,50 @@
 
   function hint(t) { return t ? `<p class="hint">${t}</p>` : ''; }
 
+  // ---------- 작성 예시 (js/form-examples.js) ----------
+  // 빈 칸에는 회색 예시 문구로만 보이고(hwpx에 안 들어감), '예시 불러오기'를 눌러야 값이 된다.
+  const EX = () => (window.FORM_EXAMPLES && window.FORM_EXAMPLES[typeKey]) || {};
+  const exFor = path => EX()[path];
+
+  function exBtn(path) {
+    return `<button type="button" class="ex-btn" data-action="load-example" data-ex-path="${path}">예시 불러오기</button>`;
+  }
+  // 표·모듈 단위로 빈 칸에만 예시를 채우는 버튼
+  function exGroupBtn(prefixes, label) {
+    const has = Object.keys(EX()).some(k => prefixes.some(p => k.startsWith(p)));
+    return has ? `<button type="button" class="ex-btn" data-action="load-example-group" data-prefixes="${esc(prefixes.join('|'))}">${esc(label || '빈 칸에 예시 불러오기')}</button>` : '';
+  }
+
   function input(path, opts = {}) {
     const v = getPath(path) ?? '';
     const type = opts.type || 'text';
     const cls = 'inp' + (opts.cls ? ' ' + opts.cls : '');
-    const ph = opts.placeholder ? ` placeholder="${esc(opts.placeholder)}"` : '';
+    const ex = exFor(path);
+    const phText = ex ? '예) ' + ex : opts.placeholder;
+    const ph = phText ? ` placeholder="${esc(phText)}"` : '';
     const extra = type === 'number' ? ' inputmode="numeric" min="0"' : '';
-    return `<input type="${type}" class="${cls}" data-path="${path}" value="${esc(v)}"${ph}${extra} aria-label="${esc(opts.label || path)}" />`;
+    const el = `<input type="${type}" class="${cls}" data-path="${path}" value="${esc(v)}"${ph}${extra} aria-label="${esc(opts.label || path)}"${ex ? ` title="${esc('예) ' + ex)}"` : ''} />`;
+    if (ex && opts.exBtn) return `<div class="ex-field">${el}<div class="ex-row">${opts.placeholder ? `<span class="hint">${esc(opts.placeholder)}</span>` : '<span></span>'}${exBtn(path)}</div></div>`;
+    return el;
+  }
+
+  // 예시 문구가 잘리지 않도록 빈 칸이면 줄 수를 늘린다(최대 maxRows)
+  function estRows(text, cpl) {
+    return String(text).split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / cpl)), 0);
   }
 
   function textarea(path, opts = {}) {
     const v = getPath(path) ?? '';
-    const ph = opts.placeholder ? ` placeholder="${esc(opts.placeholder)}"` : '';
-    return `<textarea class="inp" rows="${opts.rows || 3}" data-path="${path}"${ph} aria-label="${esc(opts.label || path)}">${esc(v)}</textarea>`;
+    const ex = exFor(path);
+    let rows = opts.rows || 3;
+    let ph = opts.placeholder ? ` placeholder="${esc(opts.placeholder)}"` : '';
+    if (ex) {
+      ph = ` placeholder="${esc('예시) ' + ex)}"`;
+      if (!String(v).trim()) rows = Math.max(rows, Math.min(opts.maxRows || 10, estRows('예시) ' + ex, opts.cpl || 44)));
+    }
+    const el = `<textarea class="inp" rows="${rows}" data-path="${path}"${ph} aria-label="${esc(opts.label || path)}">${esc(v)}</textarea>`;
+    if (!ex || opts.noExBtn) return el;
+    return `<div class="ex-field">${el}<div class="ex-row">${opts.placeholder ? `<span class="hint">${esc(opts.placeholder)}</span>` : '<span></span>'}${exBtn(path)}</div></div>`;
   }
 
   function radios(path, options, label) {
@@ -215,7 +246,7 @@
         <thead><tr><th>평가항목</th>${ov.map(([, l]) => `<th>${l}</th>`).join('')}<th>총합</th></tr></thead>
         <tbody><tr><th>비율(%)</th>${ov.map(([k, l]) => `<td>${input(`evalOverall.${k}`, { type: 'number', cls: 'num', label: l + ' 비율' })}</td>`).join('')}<td><span class="sum" id="sum-overall">0</span></td></tr></tbody>
       </table></div>
-      ${hint('위 평가항목 중 선택하여 평가 비율을 제시하되, 총합이 100이 되도록 구성')}`;
+      <div class="ex-row">${hint('위 평가항목 중 선택하여 평가 비율을 제시하되, 총합이 100이 되도록 구성')}${exGroupBtn(['evalOverall.'], '예시 비율 불러오기')}</div>`;
 
     const rows = T().evalRows;
     const base = `evalDetail.${typeKey}`;
@@ -232,7 +263,7 @@
         }).join('')}
         <tr><th colspan="3">총합</th><td><span class="sum" id="sum-detail">0</span></td></tr></tbody>
       </table></div>
-      ${hint(`위에서 제시한 ${esc(T().code)} 평가항목 중 선택하여 평가 비율을 제시하되, 총합이 100이 되도록 구성`)}`;
+      <div class="ex-row">${hint(`위에서 제시한 ${esc(T().code)} 평가항목 중 선택하여 평가 비율을 제시하되, 총합이 100이 되도록 구성`)}${exGroupBtn([`evalDetail.${typeKey}.`], '예시 비율 불러오기')}</div>`;
 
     return section('sec-eval', '나. 평가 계획',
       `<h4 class="h4">전체 수업 평가 계획</h4>${overall}<h4 class="h4">${esc(T().code)} 수업 평가 계획${guess('evalDetail')}</h4>${detail}`);
@@ -245,12 +276,12 @@
         <thead><tr><th class="w-24">차시</th><th>방법</th><th>활용 매체</th><th class="w-12"></th></tr></thead>
         <tbody>${list.map((r, i) => `<tr>
           <td>${input(`interactions.${key}.${i}.session`, { placeholder: '예: 3주차', label: '차시' })}</td>
-          <td>${textarea(`interactions.${key}.${i}.method`, { rows: 2, label: '방법' })}</td>
+          <td>${textarea(`interactions.${key}.${i}.method`, { rows: 2, label: '방법', noExBtn: true, cpl: 26, maxRows: 5 })}</td>
           <td>${input(`interactions.${key}.${i}.media`, { placeholder: '예: LMS 토론방', label: '활용 매체' })}</td>
           <td>${list.length > 1 ? `<button type="button" class="link-btn" data-action="remove-interaction" data-key="${key}" data-index="${i}" aria-label="행 삭제">✕</button>` : ''}</td>
         </tr>`).join('')}</tbody>
       </table></div>
-      <button type="button" class="add-btn" data-action="add-interaction" data-key="${key}">+ 행 추가</button>`;
+      <div class="ex-row"><button type="button" class="add-btn" data-action="add-interaction" data-key="${key}">+ 행 추가</button>${exGroupBtn([`interactions.${key}.`])}</div>`;
   }
 
   function renderInteraction() {
@@ -271,12 +302,12 @@
         <thead><tr><th class="w-12">주차</th><th>${typeKey === 'PBL' || typeKey === 'PJBL' ? '수업 내용' : '강의 내용'}</th><th class="w-36">수업방식</th><th>${typeKey === 'PBL' || typeKey === 'PJBL' ? '세부내용' : '수업 진행 세부내용'}</th></tr></thead>
         <tbody>${data.weeks.map((w, i) => `<tr>
           <th>${i + 1}</th>
-          <td>${textarea(`weeks.${i}.content`, { rows: 2, label: `${i + 1}주차 내용`, placeholder: i === 1 ? '예: 오리엔테이션' : '' })}</td>
-          <td><input list="${listId}" class="inp" data-path="weeks.${i}.method" value="${esc(w.method)}" aria-label="${i + 1}주차 수업방식" placeholder="${i === 1 ? '강의' : ''}"/></td>
-          <td>${textarea(`weeks.${i}.detail`, { rows: 2, label: `${i + 1}주차 세부내용` })}</td>
+          <td>${textarea(`weeks.${i}.content`, { rows: 2, label: `${i + 1}주차 내용`, noExBtn: true, cpl: 18, maxRows: 4 })}</td>
+          <td><input list="${listId}" class="inp" data-path="weeks.${i}.method" value="${esc(w.method)}" aria-label="${i + 1}주차 수업방식" placeholder="${esc(exFor(`weeks.${i}.method`) || '')}"/></td>
+          <td>${textarea(`weeks.${i}.detail`, { rows: 2, label: `${i + 1}주차 세부내용`, noExBtn: true, cpl: 20, maxRows: 5 })}</td>
         </tr>`).join('')}</tbody>
       </table></div>
-      ${hint('강의 개설 시 강의계획서에 수업주차의 세부 내용을 명시해야 합니다(승인기준). 제공 양식 대신 본인 수업에 맞는 개별 양식도 사용 가능합니다.')}`,
+      <div class="ex-row">${hint('강의 개설 시 강의계획서에 수업주차의 세부 내용을 명시해야 합니다(승인기준). 제공 양식 대신 본인 수업에 맞는 개별 양식도 사용 가능합니다. 회색 예시는 대표 주차 몇 개에만 있습니다.')}${exGroupBtn(['weeks.'], '대표 주차 예시 불러오기')}</div>`,
       `${esc(c)} 수업 진행 예정 주(차시)의 수업방식에 <strong>${esc(T().sampleWeekMethod)}</strong>를 표기합니다. 한 학기 수업 분량의 최소 40%(6주) 이상을 학습자중심수업으로 진행하도록 권장합니다.`);
   }
 
@@ -303,15 +334,15 @@
         body = [
           row(typeKey === 'IC_PBL' ? '학습 내용과 관련된 실제적 맥락 연결' : '학습 내용', textarea(`${p}.content`, { rows: 2, placeholder: '※ 본 PBL 모듈의 학습내용 (교과목 전체 내용이 아님)' }), { req: true }),
           row('핵심 학습 목표', textarea(`${p}.goal`, { rows: 2, placeholder: '※ 본 PBL 모듈을 통해 성취하고자 하는 학습목표 (교과목 전체 목표가 아님)' }), { req: true }),
-          row('PBL 문제 시나리오 제목', input(`${p}.title`), { req: true }),
-          row('문제 상황 속 학습자(주인공) 역할', input(`${p}.role`), { req: true }),
+          row('PBL 문제 시나리오 제목', input(`${p}.title`, { exBtn: true }), { req: true }),
+          row('문제 상황 속 학습자(주인공) 역할', input(`${p}.role`, { exBtn: true }), { req: true }),
           row('문제 상황 시나리오', textarea(`${p}.scenario`, { rows: 6, placeholder: '※ 해당 학습내용 및 학습목표를 반영한 실제적이고 시의성 있는 문제 상황을 기술' }), { req: true }),
         ].join('');
       } else if (kind === 'pjbl') {
         body = [
           row('프로젝트 주제', textarea(`${p}.topic`, { rows: 2, placeholder: '※ 본 PjBL 모듈의 주제 (교과목 전체 내용이 아님)' }), { req: true }),
           row('프로젝트 목표', textarea(`${p}.goal`, { rows: 2, placeholder: '※ 본 PjBL 모듈을 통해 성취하고자 하는 목표 (교과목 전체 목표가 아님)' }), { req: true }),
-          row('프로젝트 소요주간', input(`${p}.weeks`, { cls: 'w-32', placeholder: '예: 3주' }), { req: true }),
+          row('프로젝트 소요주간', input(`${p}.weeks`, { cls: 'w-48', placeholder: '예: 3주' }), { req: true }),
           row('조별활동 내용', textarea(`${p}.activity`, { rows: 7, placeholder: '예시를 프로젝트 주제와 목표에 맞게 수정해 구체적으로 작성\n1. 조별 프로젝트 주제 정하기(토의를 통한 주제 선정, 주제망 작성 등)\n2. 조별 프로젝트 활동 계획하기(활동 계획, 개별 학습자 역할 분담 등)\n3. 프로젝트 수행하기(문헌연구, 프로젝트 수행, 산출물 자료 정리, 결과 분석 등)\n4. 프로젝트 발표하기(발표 준비, 발표, 공유 및 피드백)' }), { req: true }),
         ].join('');
       } else {
@@ -320,7 +351,7 @@
             const path = `${p}.elements.${s.key}_${ei}`;
             return `<label class="chk"><input type="checkbox" data-path="${path}" ${getPath(path) ? 'checked' : ''}/> ${esc(e)}</label>`;
           }).join('');
-          return `<tr><th>${esc(s.label)}</th><td>${checks}</td><td>${textarea(`${p}.stages.${s.key}`, { rows: 3, label: s.label + ' 교수·학습활동' })}</td></tr>`;
+          return `<tr><th>${esc(s.label)}</th><td>${checks}</td><td>${textarea(`${p}.stages.${s.key}`, { rows: 3, label: s.label + ' 교수·학습활동', cpl: 30 })}</td></tr>`;
         }).join('');
         body = [
           row('학습내용', textarea(`${p}.content`, { rows: 2, placeholder: '※ 본 FL 모듈의 학습내용 (교과목 전체 내용이 아님)' }), { req: true }),
@@ -341,7 +372,7 @@
         ].join('');
       }
       return `<div class="card module">
-        <div class="card-head"><strong>${i + 1}) ${label} ${i + 1}</strong>${list.length > 1 ? `<button type="button" class="link-btn" data-action="remove-module" data-index="${i}">삭제</button>` : ''}</div>
+        <div class="card-head"><strong>${i + 1}) ${label} ${i + 1}</strong><span class="card-head-btns">${exGroupBtn([`${p}.`], '이 모듈 빈 칸에 예시 불러오기')}${list.length > 1 ? `<button type="button" class="link-btn" data-action="remove-module" data-index="${i}">삭제</button>` : ''}</span></div>
         ${body}
       </div>`;
     }).join('');
@@ -384,11 +415,77 @@
       <h3 class="fsec-title">마무리</h3>
       <p class="fsec-sub">작성한 내용을 확인하고 한글(hwpx) 파일로 내려받으세요. 빠진 곳이 있으면 위의 단계 버튼을 눌러 언제든 돌아갈 수 있습니다.</p>
       <div id="step-summary" class="step-summary"></div>
+      ${renderExampleWarning()}
       <div class="finish-btns">
         <button type="button" class="btn-ghost lg" data-action="preview">초안 미리보기</button>
         <button type="button" class="btn-primary lg" data-action="download-hwpx">hwpx 내려받기</button>
       </div>
     </section>`;
+  }
+
+  // 불러온 예시를 고치지 않고 그대로 둔 칸 (숫자·짧은 값은 제외)
+  const STEP_OF = { overview: 0, applicants: 0, basic: 1, evalOverall: 1, evalDetail: 1, interactions: 1, weeks: 2, modules: 2 };
+  const FIELD_LABELS = {
+    'overview.dept': '개설학과', 'overview.nameKo': '교과목명(국문)', 'overview.nameEn': '교과목명(영문)', 'overview.objective': '수업목표',
+    'overview.need1': '개설 필요성 1. 교과목으로서의 특징', 'overview.need2': '개설 필요성 2. 전공특성', 'overview.need3': '개설 필요성 3. 학습자특성', 'overview.need4': '개설 필요성 4. 기대효과',
+    'basic.purpose': '도입 필요성 및 목적', 'basic.ic': '현장연계(IC) 계획', 'basic.method': '수업방식', 'basic.participation': '학습자 개인별 참여 방안', 'basic.team': '역할 배정 및 팀 구성 방법',
+  };
+  const MODULE_FIELD = {
+    content: '학습 내용', goal: '핵심 학습 목표', title: '시나리오 제목', role: '학습자(주인공) 역할', scenario: '문제 상황 시나리오',
+    topic: '프로젝트 주제', weeks: '소요주간', activity: '조별활동 내용',
+    'pre.session': '사전학습 차시', 'pre.mode': '사전학습 수업방식', 'pre.topic': '사전학습주제', 'pre.objective': '사전학습목표', 'pre.extra': '추가자료', 'pre.body': '사전학습 수업내용',
+    'stages.pre': '수업 전 활동', 'stages.intro': '도입 활동', 'stages.dev': '전개 활동', 'stages.close': '마무리 활동', 'stages.post': '수업 후 활동',
+  };
+  function exLabel(path) {
+    if (FIELD_LABELS[path]) return FIELD_LABELS[path];
+    let m;
+    if ((m = path.match(/^weeks\.(\d+)\.(\w+)$/))) return `${+m[1] + 1}주차 ${{ content: '수업 내용', method: '수업방식', detail: '세부내용' }[m[2]]}`;
+    if ((m = path.match(/^interactions\.(tl|ll)\.(\d+)\.(\w+)$/))) return `상호작용(${m[1] === 'tl' ? '교수자' : '학습자'}·학습자) ${+m[2] + 1}행 ${{ session: '차시', method: '방법', media: '활용 매체' }[m[3]]}`;
+    if ((m = path.match(/^modules\.\w+\.(\d+)\.(.+)$/))) return `모듈 ${+m[1] + 1} ${MODULE_FIELD[m[2]] || m[2]}`;
+    return path;
+  }
+  function unchangedExamples() {
+    const ex = EX();
+    return Object.keys(ex).filter(p => {
+      const e = String(ex[p]).trim();
+      if (e.length < 12 || /^\d+$/.test(e)) return false;
+      const v = getPath(p);
+      return typeof v === 'string' && v.trim() === e;
+    });
+  }
+  function renderExampleWarning() {
+    const list = unchangedExamples();
+    if (!list.length) return '';
+    const byStep = {};
+    const weekCount = list.filter(p => p.startsWith('weeks.')).length;
+    list.filter(p => !p.startsWith('weeks.')).forEach(p => { const s = STEP_OF[p.split('.')[0]] ?? 0; (byStep[s] = byStep[s] || []).push(exLabel(p)); });
+    if (weekCount) (byStep[2] = byStep[2] || []).unshift(`15주 진행표 ${weekCount}칸`);
+    return `<div class="ex-warn" role="status">
+      <p><strong>예시 문구를 고치지 않고 그대로 둔 칸이 ${list.length}곳 있습니다.</strong> 예시는 가상 교과목 기준이라 내 수업에 맞게 고쳐 써야 합니다.</p>
+      <ul>${Object.keys(byStep).sort().map(s => `<li><button type="button" class="link-btn ex-go" data-action="go-step" data-index="${s}">${+s + 1}단계 ${esc(STEPS[s].title)}</button>: ${byStep[s].map(esc).join(', ')}</li>`).join('')}</ul>
+    </div>`;
+  }
+
+  function loadExample(btn) {
+    const path = btn.dataset.exPath;
+    const ex = exFor(path);
+    if (ex == null) return;
+    const cur = String(getPath(path) ?? '').trim();
+    if (cur && cur !== String(ex).trim() && !confirmSoft(btn, '이미 쓴 내용을 예시로 바꿉니다. 한 번 더 누르면 바뀝니다.')) return;
+    setPath(path, ex);
+    save(); rerender();
+    showToast('예시를 넣었습니다. 내 수업에 맞게 고쳐 주세요.');
+  }
+  function loadExampleGroup(btn) {
+    const prefixes = (btn.dataset.prefixes || '').split('|').filter(Boolean);
+    const ex = EX();
+    let n = 0;
+    Object.keys(ex).filter(k => prefixes.some(p => k.startsWith(p))).forEach(k => {
+      if (String(getPath(k) ?? '').trim()) return;
+      setPath(k, ex[k]); n++;
+    });
+    save(); rerender();
+    showToast(n ? `빈 칸 ${n}곳에 예시를 넣었습니다. 이미 쓴 칸은 그대로 두었습니다.` : '예시를 넣을 빈 칸이 없습니다. 이미 쓴 칸은 바꾸지 않습니다.');
   }
 
   function renderStepper() {
@@ -433,6 +530,7 @@
         </div>
 
         <div class="guess-legend"><span class="guess">추정</span> 표시는 원본 서식에서 바로 읽히지 않아 웹 입력용으로 추정·보완한 부분입니다. 표시에 마우스를 올리거나 누르면 이유가 보입니다.</div>
+        <div class="ex-legend"><span class="ex-chip">예시</span> ${esc(window.FORM_EXAMPLE_NOTE || '')} <strong>예시 불러오기</strong>를 누르면 칸에 넣어 고쳐 쓸 수 있습니다. 우수 신청서 사례를 참고했지만, 내 수업에 맞게 꼭 고쳐 써 주세요.</div>
 
         <div class="stepper-wrap">
           ${renderStepper()}
@@ -690,6 +788,8 @@
       case 'print-preview': window.print(); return;
       case 'download-hwpx': downloadHwpx(btn); return;
       case 'go-step': goStep(i); return;
+      case 'load-example': loadExample(btn); return;
+      case 'load-example-group': loadExampleGroup(btn); return;
       case 'export-json': exportJson(); return;
       case 'reset':
         if (!confirmSoft(btn, '입력한 내용을 모두 지웁니다. 한 번 더 누르면 지워집니다.')) return;
