@@ -2,7 +2,7 @@
  * 신청서(개발 및 운영계획서) 입력 폼
  * - 유형 탐색 결과에서 "신청서 작성하기"를 누르면 열립니다.
  * - 입력 내용은 이 브라우저(localStorage)에 자동 저장됩니다.
- * - JSON으로 내보내고 불러올 수 있고, hwpx 내려받기는 js/hwpx-export.js 가 맡습니다.
+ * - 작성 내용을 파일(JSON)로 저장하고 다시 불러올 수 있고, hwpx 내려받기는 js/hwpx-export.js 가 맡습니다.
  */
 (function () {
   const STORAGE_KEY = 'lcc-application-draft-v1';
@@ -64,7 +64,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ type: typeKey, savedAt: new Date().toISOString(), data }));
         setSaveStatus('이 브라우저에 자동 저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
       } catch (e) {
-        setSaveStatus('자동 저장을 쓸 수 없습니다. JSON 내보내기로 보관해 주세요.');
+        setSaveStatus('자동 저장을 쓸 수 없습니다. ‘작성 내용 파일로 저장’ 버튼으로 보관해 주세요.');
       }
     }, 300);
   }
@@ -548,8 +548,8 @@
         <div class="form-footer">
           <span id="save-status" class="save-status">이 브라우저에 자동 저장됩니다.</span>
           <div class="form-footer-btns">
-            <button type="button" class="btn-ghost" data-action="export-json">JSON 내보내기</button>
-            <label class="btn-ghost cursor-pointer">JSON 불러오기<input type="file" accept="application/json,.json" id="import-json" class="hidden"/></label>
+            <button type="button" class="btn-ghost" data-action="export-json" title="지금까지 쓴 내용을 내 컴퓨터에 파일로 저장합니다. 나중에 불러와서 이어 쓸 수 있습니다.">작성 내용 파일로 저장</button>
+            <label class="btn-ghost cursor-pointer" title="예전에 저장해 둔 작성 내용 파일을 불러와 이어서 씁니다.">저장한 파일 불러오기<input type="file" accept="application/json,.json" id="import-json" class="hidden"/></label>
             <button type="button" class="btn-ghost danger" data-action="reset">모두 지우기</button>
             <button type="button" class="btn-ghost" data-action="preview">초안 미리보기</button>
             <button type="button" class="btn-primary" data-action="download-hwpx">hwpx 내려받기</button>
@@ -842,9 +842,10 @@
     const a = document.createElement('a');
     const name = (data.overview.nameKo || '신청서').replace(/[\\/:*?"<>|]/g, '');
     a.href = URL.createObjectURL(blob);
-    a.download = `${name}_${t.code}_초안.json`;
+    a.download = `${name}_${t.code}_작성내용.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    showToast('작성 내용을 파일로 저장했습니다. ‘저장한 파일 불러오기’로 이어서 쓸 수 있습니다.');
   }
 
   function importJson(file) {
@@ -855,8 +856,8 @@
         if (!obj || !obj.data) throw new Error('형식');
         data = deepMerge(emptyData(), obj.data);
         if (obj.type && FORM_TYPES[obj.type]) typeKey = obj.type;
-        save(); rerender(); showToast('불러왔습니다.');
-      } catch (e) { showToast('이 파일은 불러올 수 없습니다. 이 웹앱에서 내보낸 JSON인지 확인해 주세요.'); }
+        save(); rerender(); showToast('저장한 내용을 불러왔습니다.');
+      } catch (e) { showToast('이 파일은 불러올 수 없습니다. 이 웹앱에서 ‘작성 내용 파일로 저장’으로 만든 파일인지 확인해 주세요.'); }
     };
     r.readAsText(file);
   }
