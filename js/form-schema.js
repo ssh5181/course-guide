@@ -77,6 +77,9 @@ const EVAL_TEAM = [
   { cat: '기타', item: '', who: '', editable: true },
 ];
 
+// PBL 원본 서식은 '팀 활동 과정'에 빈 줄이 하나 더 있다(3번째 줄)
+const EVAL_PBL = [...EVAL_TEAM.slice(0, 2), { cat: '팀 활동 과정', item: '', who: '' }, ...EVAL_TEAM.slice(2)];
+
 const EVAL_FL = [
   { cat: 'Pre-class(수업 전)', item: '사전학습 참여', who: '교수자' },
   { cat: 'Pre-class(수업 전)', item: '사전학습 평가', who: '교수자' },
@@ -102,7 +105,7 @@ const FORM_TYPES = {
     code: 'PBL', formNo: 1, name: '문제중심학습', fullTitle: 'PBL(문제중심학습)',
     file: '[서식1] 학습자중심수업 개발 및 운영계획서(PBL_문제중심학습)',
     ic: false, moduleKind: 'pbl', minModules: 2,
-    evalRows: EVAL_TEAM,
+    evalRows: EVAL_PBL,
     checklist: [...CHECK_COMMON_HEAD, ...CHECK_REALIZE, ...CHECK_PBL],
     sampleWeekMethod: 'PBL',
   },
@@ -145,7 +148,7 @@ const GUESS_NOTES = {
   tree: '캡스톤디자인 제외로 "재료비 학교 지원" 질문을 없애고, 기업 연계가 아니면 바로 PjBL로 안내하도록 바꿨습니다.',
   credit: '원본은 "학점 - 강의 - 실습" 칸입니다. 학점·강의시간·실습시간을 숫자로 나눠 받도록 했습니다.',
   applicants: '원본은 "교수자가 여러 명일 경우 모든 사람의 정보 기재"라고만 되어 있어, 신청자를 추가할 수 있게 했습니다. hwpx에는 칸이 하나라 여러 명이면 각 칸에 줄을 바꿔 차례로 적습니다. 서명은 내려받은 뒤 직접 합니다.',
-  evalDetail: '원본 표는 일부 비율 칸이 병합돼 있습니다(PBL의 활동지·동료평가). 웹에서는 세부항목마다 비율을 따로 받고 합계만 100으로 확인합니다.',
+  evalDetail: '세부항목과 평가자는 원본 서식의 값을 미리 채워 두었고, 수업 사정에 맞게 고쳐 쓸 수 있습니다. 쓰지 않는 줄은 비워 두면 됩니다. 원본에서 병합돼 있던 세부항목·비율 칸(결과물 및 발표 등)은 줄마다 따로 받습니다.',
   interaction: '원본은 "차시 / 방법 / 활용 매체" 예시 표(2행)입니다. 행을 추가할 수 있게 했고, hwpx에서는 3행부터 2행 칸에 줄을 바꿔 이어 적습니다.',
   weeks: '원본 표의 수업방식 칸에 적힌 PBL·강의 등은 예시라 비워 두었습니다. 학습자중심 주차 수는 수업방식에 유형명이 들어간 주차로 셉니다.',
   modules: '원본은 "제작한 개수만큼 작성(양식 수정 가능)"입니다. 모듈을 추가·삭제할 수 있지만, hwpx 서식에는 PBL 2개·나머지 유형 1개 칸만 있어 그 이상은 한글에서 표를 복사해 넣어야 합니다.',

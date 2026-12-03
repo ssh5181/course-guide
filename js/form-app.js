@@ -6,6 +6,7 @@
  */
 (function () {
   const STORAGE_KEY = 'lcc-application-draft-v1';
+  const GRADES = ['1학년', '2학년', '3학년', '4학년', '5학년', '6학년'];
   const WEEKS = 15;
 
   // ---------- 상태 ----------
@@ -33,6 +34,7 @@
       basic: { purpose: '', ic: '', method: '', participation: '', team: '' },
       evalOverall: { mid: '', final: '', attend: '', quiz: '', etc: '' },
       evalDetail: {},
+      evalVersion: 2,
       interactions: {
         tl: [{ session: '', method: '', media: '' }, { session: '', method: '', media: '' }],
         ll: [{ session: '', method: '', media: '' }, { session: '', method: '', media: '' }],
@@ -51,7 +53,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (saved && saved.data) data = deepMerge(emptyData(), saved.data);
+      if (saved && saved.data) data = migrate(deepMerge(emptyData(), saved.data), saved.data);
     } catch (e) { /* 저장소를 쓸 수 없는 환경이면 새로 시작 */ }
   }
 
@@ -72,6 +74,16 @@
   function setSaveStatus(t) {
     const el = document.getElementById('save-status');
     if (el) el.textContent = t;
+  }
+
+  // 예전 저장본 고치기: PBL 평가표에 원본 서식의 빈 줄(3번째)이 추가되어 한 칸씩 밀어 준다
+  function migrate(d, raw) {
+    if (!(raw && raw.evalVersion >= 2)) {
+      const pbl = d.evalDetail && d.evalDetail.PBL;
+      if (Array.isArray(pbl) && pbl.length > 2) pbl.splice(2, 0, {});
+    }
+    d.evalVersion = 2;
+    return d;
   }
 
   function deepMerge(base, src) {
@@ -162,6 +174,15 @@
     ).join('')}</div>`;
   }
 
+  // 여러 개 고르는 칩 (값은 고른 항목의 배열)
+  function multiChips(path, options, label) {
+    const cur = getPath(path);
+    const sel = Array.isArray(cur) ? cur : (cur ? [cur] : []);
+    return `<div class="chips" role="group" aria-label="${esc(label || path)}">${options.map(o =>
+      `<label class="chip"><input type="checkbox" data-multi="${path}" value="${esc(o)}" ${sel.includes(o) ? 'checked' : ''}/><span>${esc(o)}</span></label>`
+    ).join('')}</div>`;
+  }
+
   function row(label, body, opts = {}) {
     return `<div class="frow${opts.req ? ' req' : ''}"><div class="flabel">${label}${opts.guess ? guess(opts.guess) : ''}</div><div class="fbody">${body}${hint(opts.hint)}</div></div>`;
   }
@@ -177,7 +198,7 @@
     const AT = applicationTerm();
     return section('sec-overview', 'Ⅰ. 개요', [
       row('교과유형', radios(`${o}.courseType`, ['전공필수', '전공선택', '교양'], '교과유형'), { req: true }),
-      row('수강학년', radios(`${o}.grade`, ['1학년', '2학년', '3학년', '4학년'], '수강학년'), { req: true }),
+      row('수강학년', multiChips(`${o}.grade`, GRADES, '수강학년'), { req: true, hint: '해당 학년을 모두 고르세요(여러 개 선택 가능). 의약학 계열은 5·6학년도 고를 수 있습니다.' }),
       row('수강규모', radios(`${o}.size`, ['10명~20명', '21명~30명', '30명 초과'], '수강규모') +
         `<div class="cond ${ov.size === '30명 초과' ? '' : 'hidden'}" data-show-when="${o}.size=30명 초과">${input(`${o}.sizeOver`, { type: 'number', cls: 'w-24', placeholder: '인원', label: '30명 초과 인원' })} 명</div>`, { req: true }),
       row('운영형태', radios(`${o}.mode`, ['단독', '코티칭', '팀티칭'], '운영형태') +
@@ -251,6 +272,12 @@
 
     const rows = T().evalRows;
     const base = `evalDetail.${typeKey}`;
+    const teamType = T().moduleKind !== 'fl';
+    // 팀형 서식: 세부항목·평가자에 원본 값을 미리 채워 두고 고쳐 쓰게 한다
+    if (teamType) rows.forEach((r, i) => {
+      if (getPath(`${base}.${i}.item`) === undefined) setPath(`${base}.${i}.item`, r.item);
+      if (getPath(`${base}.${i}.who`) === undefined) setPath(`${base}.${i}.who`, r.who);
+    });
     let lastCat = null;
     const detail = `
       <div class="tbl-wrap"><table class="tbl">
@@ -258,8 +285,8 @@
         <tbody>${rows.map((r, i) => {
           const catCell = r.cat !== lastCat ? `<td class="cat">▪ ${esc(r.cat)}</td>` : '<td class="cat cont"></td>';
           lastCat = r.cat;
-          const item = r.editable ? input(`${base}.${i}.item`, { placeholder: '세부항목', label: '기타 세부항목' }) : `▪ ${esc(r.item)}`;
-          const who = r.editable || r.whoEditable ? input(`${base}.${i}.who`, { placeholder: '평가자', label: '평가자' }) : esc(r.who);
+          const item = teamType || r.editable ? input(`${base}.${i}.item`, { placeholder: '세부항목', label: `${r.cat} 세부항목` }) : `▪ ${esc(r.item)}`;
+          const who = teamType || r.editable || r.whoEditable ? input(`${base}.${i}.who`, { placeholder: '평가자', label: `${r.cat} 평가자` }) : esc(r.who);
           return `<tr>${catCell}<td>${item}</td><td>${who}</td><td>${input(`${base}.${i}.pct`, { type: 'number', cls: 'num', label: '비율' })}</td></tr>`;
         }).join('')}
         <tr><th colspan="3">총합</th><td><span class="sum" id="sum-detail">0</span></td></tr></tbody>
@@ -352,6 +379,12 @@
             const path = `${p}.elements.${s.key}_${ei}`;
             return `<label class="chk"><input type="checkbox" data-path="${path}" ${getPath(path) ? 'checked' : ''}/> ${esc(e)}</label>`;
           }).join('');
+          if (s.key === 'pre') {
+            // 한글 서식에서 '사전 학습' 칸은 위 사전학습계획 표 자체라, 여기서는 평가·학습노트 활동만 받는다
+            return `<tr><th>${esc(s.label)}</th><td>${checks}</td><td>
+              <p class="hint">▸ 사전 학습: 위 ‘사전학습계획’에 적은 내용이 한글 서식의 이 자리에 들어갑니다. 다시 적지 않아도 됩니다.</p>
+              <label class="sublabel">평가(퀴즈 및 과제)·학습노트 작성 활동${textarea(`${p}.stages.pre`, { rows: 3, label: '수업 전 평가·학습노트 작성 활동', cpl: 30 })}</label></td></tr>`;
+          }
           return `<tr><th>${esc(s.label)}</th><td>${checks}</td><td>${textarea(`${p}.stages.${s.key}`, { rows: 3, label: s.label + ' 교수·학습활동', cpl: 30 })}</td></tr>`;
         }).join('');
         body = [
@@ -435,7 +468,7 @@
     content: '학습 내용', goal: '핵심 학습 목표', title: '시나리오 제목', role: '학습자(주인공) 역할', scenario: '문제 상황 시나리오',
     topic: '프로젝트 주제', weeks: '소요주간', activity: '조별활동 내용',
     'pre.session': '사전학습 차시', 'pre.mode': '사전학습 수업방식', 'pre.topic': '사전학습주제', 'pre.objective': '사전학습목표', 'pre.extra': '추가자료', 'pre.body': '사전학습 수업내용',
-    'stages.pre': '수업 전 활동', 'stages.intro': '도입 활동', 'stages.dev': '전개 활동', 'stages.close': '마무리 활동', 'stages.post': '수업 후 활동',
+    'stages.pre': '수업 전 평가·학습노트 활동', 'stages.intro': '도입 활동', 'stages.dev': '전개 활동', 'stages.close': '마무리 활동', 'stages.post': '수업 후 활동',
   };
   function exLabel(path) {
     if (FIELD_LABELS[path]) return FIELD_LABELS[path];
@@ -661,6 +694,7 @@
   }
 
   // ---------- 미리보기 ----------
+  function gradeList(g) { return Array.isArray(g) ? g : (g ? [g] : []); }
   function nl(s) { return esc(s).replace(/\n/g, '<br>'); }
   function val(s) { return s && String(s).trim() ? nl(s) : '<span class="empty">(미작성)</span>'; }
 
@@ -673,13 +707,16 @@
     const exTxt = pick(ov.exempt, ['예', '아니오']) + (ov.exempt === '예' ? ` (${esc(ov.exemptYear)}학년도 ${esc(ov.exemptTerm)}학기)` : '');
     const evRows = t.evalRows.map((r, i) => {
       const d = (data.evalDetail[typeKey] || [])[i] || {};
-      return `<tr><td>${esc(r.cat)}</td><td>${esc(r.editable ? d.item || '' : r.item)}</td><td>${esc(r.editable || r.whoEditable ? d.who || '' : r.who)}</td><td class="c">${esc(d.pct || '')}</td></tr>`;
+      const team = t.moduleKind !== 'fl';
+      const item = team ? (d.item !== undefined ? d.item : r.item) : (r.editable ? d.item || '' : r.item);
+      const who = team ? (d.who !== undefined ? d.who : r.who) : (r.editable || r.whoEditable ? d.who || '' : r.who);
+      return `<tr><td>${esc(r.cat)}</td><td>${esc(item)}</td><td>${esc(who)}</td><td class="c">${esc(d.pct || '')}</td></tr>`;
     }).join('');
     const inter = key => data.interactions[key].map(r => `<tr><td>${esc(r.session)}</td><td>${nl(r.method)}</td><td>${esc(r.media)}</td></tr>`).join('');
     const mods = data.modules[t.moduleKind].map((m, i) => {
       if (t.moduleKind === 'pbl') return `<h4>${i + 1}) PBL 모듈 ${i + 1}</h4><table><tr><th>${typeKey === 'IC_PBL' ? '학습 내용과 관련된 실제적 맥락 연결' : '학습 내용'}</th><td>${val(m.content)}</td></tr><tr><th>핵심 학습 목표</th><td>${val(m.goal)}</td></tr><tr><th rowspan="3">문제 상황 시나리오</th><td>PBL 문제 시나리오 제목: ${val(m.title)}</td></tr><tr><td>문제 상황 속 학습자(주인공) 역할: ${val(m.role)}</td></tr><tr><td>${val(m.scenario)}</td></tr></table>`;
       if (t.moduleKind === 'pjbl') return `<h4>${i + 1}) PjBL 모듈 ${i + 1}</h4><table><tr><th>프로젝트 주제</th><td>${val(m.topic)}</td></tr><tr><th>프로젝트 목표</th><td>${val(m.goal)}</td></tr><tr><th>프로젝트 소요주간</th><td>${val(m.weeks)}</td></tr><tr><th>조별활동 내용</th><td>${val(m.activity)}</td></tr></table>`;
-      const st = FL_STAGES.map(s => `<tr><th>${esc(s.label)}</th><td>${s.elements.map((e, ei) => `${m.elements[`${s.key}_${ei}`] ? '☑' : '☐'} ${esc(e)}`).join('<br>')}</td><td>${val(m.stages[s.key])}</td></tr>`).join('');
+      const st = FL_STAGES.map(s => `<tr><th>${esc(s.label)}</th><td>${s.elements.map((e, ei) => `${m.elements[`${s.key}_${ei}`] ? '☑' : '☐'} ${esc(e)}`).join('<br>')}</td><td>${s.key === 'pre' ? '(사전 학습: 위 사전학습계획)<br>평가·학습노트: ' : ''}${val(m.stages[s.key])}</td></tr>`).join('');
       return `<h4>${i + 1}) FL 수업구성 ${i + 1}</h4><table><tr><th>학습내용</th><td colspan="2">${val(m.content)}</td></tr><tr><th>핵심학습 목표</th><td colspan="2">${val(m.goal)}</td></tr>
         <tr><th>사전학습계획</th><td colspan="2">차시: ${val(m.pre.session)} / 수업방식: ${val(m.pre.mode)}<br>사전학습주제: ${val(m.pre.topic)}<br>사전학습목표: ${val(m.pre.objective)}<br>추가자료: ${val(m.pre.extra)}<br>수업내용: ${val(m.pre.body)}</td></tr>
         <tr><th>FL 단계</th><th>학습 활동 요소</th><th>교수·학습활동</th></tr>${st}</table>`;
@@ -690,7 +727,7 @@
       <h2>Ⅰ. 개요</h2>
       <table>
         <tr><th>교과유형</th><td>${pick(ov.courseType, ['전공필수', '전공선택', '교양'])}</td></tr>
-        <tr><th>수강학년</th><td>${pick(ov.grade, ['1학년', '2학년', '3학년', '4학년'])}</td></tr>
+        <tr><th>수강학년</th><td>${GRADES.map(g => `${gradeList(ov.grade).includes(g) ? '■' : '□'} ${g}`).join('&nbsp;&nbsp;')}</td></tr>
         <tr><th>수강규모</th><td>${sizeTxt}</td></tr>
         <tr><th>운영형태</th><td>${modeTxt}</td></tr>
         <tr><th>분반여부</th><td>${splitTxt}</td></tr>
@@ -754,12 +791,22 @@
   // ---------- 이벤트 ----------
   function onInput(e) {
     const el = e.target;
+    if (el.getAttribute && el.getAttribute('data-multi')) { onMultiInput(el); return; }
     const path = el.getAttribute && el.getAttribute('data-path');
     if (!path) return;
     let v;
     if (el.type === 'checkbox') v = el.checked;
     else v = el.value;
     setPath(path, v);
+    save();
+    updateComputed();
+  }
+
+  // 여러 개 고르는 칩: 같은 묶음에서 체크된 값들을 배열로 저장
+  function onMultiInput(el) {
+    const path = el.getAttribute('data-multi');
+    const box = el.closest('.chips');
+    setPath(path, [...box.querySelectorAll('input[data-multi]')].filter(x => x.checked).map(x => x.value));
     save();
     updateComputed();
   }
@@ -855,7 +902,7 @@
       try {
         const obj = JSON.parse(r.result);
         if (!obj || !obj.data) throw new Error('형식');
-        data = deepMerge(emptyData(), obj.data);
+        data = migrate(deepMerge(emptyData(), obj.data), obj.data);
         if (obj.type && FORM_TYPES[obj.type]) typeKey = obj.type;
         save(); rerender(); showToast('저장한 내용을 불러왔습니다.');
       } catch (e) { showToast('이 파일은 불러올 수 없습니다. 이 웹앱에서 ‘작성 내용 파일로 저장’으로 만든 파일인지 확인해 주세요.'); }

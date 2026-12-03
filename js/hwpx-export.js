@@ -2,7 +2,8 @@
  * 입력값을 서식별 hwpx 템플릿(templates/form-*.hwpx)에 채워 내려받기
  *
  * 템플릿 규칙 (/mnt/project-files/hwpx-templates/README.md)
- * - 글 칸: section*.xml 안의 {{key}} 를 값으로 바꾼다(XML 이스케이프). 줄바꿈은 </hp:t><hp:lineBreak/><hp:t>
+ * - 글 칸: section*.xml 안의 {{key}} 를 값으로 바꾼다(XML 이스케이프). 줄바꿈은 <hp:t> 안의 <hp:lineBreak/>
+ *   (</hp:t> 밖에 두면 한글이 무시해 줄이 붙어 버린다)
  * - 선택 칸: <hp:checkBtn name="key" value="CHECKED|UNCHECKED"> 의 value 를 바꾼다
  * - 진단 체크리스트: {{c1y}}/{{c1n}} … 에 "V"
  * - 값이 없는 {{key}} 는 빈 문자열로 지운다
@@ -17,11 +18,6 @@
     modules: { PBL: 2, PJBL: 1, FL: 1, IC_PBL: 1, IC_PJBL: 1 },
   };
 
-  // 세부 평가표 행 → 템플릿 행 번호 (PBL 서식만 2행이 병합돼 r2가 없음)
-  const EVAL_ROW_NO = {
-    PBL: [1, 3, 4, 5, 6, 7, 8, 9],
-    default: [1, 2, 3, 4, 5, 6, 7, 8],
-  };
 
   // FL 단계별 활동 요소 체크박스 이름 (FL_STAGES 순서와 같음)
   const FL_ELEMENT_KEYS = {
@@ -55,7 +51,9 @@
 
     // Ⅰ. 개요
     pick(ov.courseType, { '전공필수': 'o_type_major_req', '전공선택': 'o_type_major_elec', '교양': 'o_type_general' });
-    pick(ov.grade, { '1학년': 'o_grade_1', '2학년': 'o_grade_2', '3학년': 'o_grade_3', '4학년': 'o_grade_4' });
+    // 수강학년: 여러 개 선택 가능 (예전 저장본은 문자열 하나)
+    const grades = Array.isArray(ov.grade) ? ov.grade : (ov.grade ? [ov.grade] : []);
+    for (let g = 1; g <= 6; g++) v[`o_grade_${g}`] = grades.includes(`${g}학년`);
     pick(ov.size, { '10명~20명': 'o_size_10_20', '21명~30명': 'o_size_21_30', '30명 초과': 'o_size_over30' });
     v.size_over30_n = ov.size === '30명 초과' ? s(ov.sizeOver) : '';
     pick(ov.mode, { '단독': 'o_op_single', '코티칭': 'o_op_co', '팀티칭': 'o_op_team' });
@@ -107,14 +105,19 @@
     // 나. 평가
     const eo = data.evalOverall;
     Object.assign(v, { eval_mid: s(eo.mid), eval_final: s(eo.final), eval_attend: s(eo.attend), eval_quiz: s(eo.quiz), eval_etc: s(eo.etc) });
-    const rowNo = EVAL_ROW_NO[typeKey] || EVAL_ROW_NO.default;
+    // 유형별 평가표: 템플릿 줄 번호 = 웹 평가표 순서 + 1. 세부항목·평가자는 고쳐 쓴 값, 없으면 원본 값
     const detail = data.evalDetail[typeKey] || [];
     t.evalRows.forEach((r, i) => {
       const d = detail[i] || {};
-      const n = rowNo[i];
+      const n = i + 1;
       v[`eval_r${n}_pct`] = s(d.pct);
-      if (r.editable) v[`eval_r${n}_item`] = s(d.item);
-      if (r.editable || r.whoEditable) v[`eval_r${n}_rater`] = s(d.who);
+      if (t.moduleKind === 'fl') {
+        if (r.editable) v[`eval_r${n}_item`] = s(d.item);
+        if (r.editable || r.whoEditable) v[`eval_r${n}_rater`] = s(d.who);
+      } else {
+        v[`eval_r${n}_item`] = d.item !== undefined ? s(d.item) : r.item;
+        v[`eval_r${n}_rater`] = d.who !== undefined ? s(d.who) : r.who;
+      }
     });
 
     // 다. 상호작용 (템플릿 2행)
@@ -179,7 +182,7 @@
     xml = xml.replace(/\{\{([A-Za-z0-9_]+)\}\}/g, (_, key) => {
       let val = values[key];
       if (typeof val === 'boolean') val = val ? 'V' : '';
-      return s(val).replace(/\r\n?/g, '\n').split('\n').map(xmlEscape).join('</hp:t><hp:lineBreak/><hp:t>');
+      return s(val).replace(/\r\n?/g, '\n').split('\n').map(xmlEscape).join('<hp:lineBreak/>');
     });
     xml = xml.replace(/<hp:checkBtn [^>]*>/g, tag => {
       const m = tag.match(/name="([^"]*)"/);
