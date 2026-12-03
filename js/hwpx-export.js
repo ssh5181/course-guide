@@ -74,6 +74,12 @@
     v.exempt_year = ov.exempt === '예' ? s(ov.exemptYear) : '';
     v.exempt_term = ov.exempt === '예' ? s(ov.exemptTerm) : '';
     v.o_kind = true;
+    // 서식 제목의 신청 학기와 개설심의 제외 인정 기준 학기 (내려받는 날 기준)
+    const at = applicationTerm();
+    v.apply_year = String(at.year);
+    v.apply_term = String(at.term);
+    v.exempt_from_year = String(at.exemptFrom.year);
+    v.exempt_from_term = String(at.exemptFrom.term);
     pick(ov.room, { '예': 'o_room_yes', '아니오': 'o_room_no' });
     v.objective = s(ov.objective);
     v.need_feature = s(ov.need1);

@@ -174,6 +174,7 @@
   function renderOverview() {
     const o = 'overview';
     const ov = data.overview;
+    const AT = applicationTerm();
     return section('sec-overview', 'Ⅰ. 개요', [
       row('교과유형', radios(`${o}.courseType`, ['전공필수', '전공선택', '교양'], '교과유형'), { req: true }),
       row('수강학년', radios(`${o}.grade`, ['1학년', '2학년', '3학년', '4학년'], '수강학년'), { req: true }),
@@ -189,8 +190,8 @@
       row('교과목명', `<div class="grid2">${input(`${o}.nameKo`, { placeholder: '(국문)', label: '교과목명 국문' })}${input(`${o}.nameEn`, { placeholder: '(영문)', label: '교과목명 영문' })}</div>`, { req: true }),
       row('학점 - 강의 - 실습', `<div class="flex items-center gap-2 flex-wrap">${input(`${o}.credit`, { type: 'number', cls: 'w-20', placeholder: '학점', label: '학점' })}<span>-</span>${input(`${o}.lecture`, { type: 'number', cls: 'w-20', placeholder: '강의', label: '강의 시간' })}<span>-</span>${input(`${o}.practice`, { type: 'number', cls: 'w-20', placeholder: '실습', label: '실습 시간' })}</div>`, { req: true, guess: 'credit' }),
       row('개설심의 제외 교과목 여부<br><small>(승인 후 2년 이내)</small>', radios(`${o}.exempt`, ['예', '아니오'], '개설심의 제외') +
-        `<div class="cond ${ov.exempt === '예' ? '' : 'hidden'}" data-show-when="${o}.exempt=예">${input(`${o}.exemptYear`, { type: 'number', cls: 'w-24', placeholder: '2025', label: '승인 학년도' })} 학년도 ${input(`${o}.exemptTerm`, { type: 'number', cls: 'w-16', placeholder: '1', label: '승인 학기' })} 학기</div>`,
-        { hint: '* 교수자 변경 혹은 강의계획서 변경 시 심의 대상 · * 24학년도 2학기 심의 승인 교과목까지 제외 인정' }),
+        `<div class="cond ${ov.exempt === '예' ? '' : 'hidden'}" data-show-when="${o}.exempt=예">${input(`${o}.exemptYear`, { type: 'number', cls: 'w-24', placeholder: String(AT.exemptFrom.year), label: '승인 학년도' })} 학년도 ${input(`${o}.exemptTerm`, { type: 'number', cls: 'w-16', placeholder: String(AT.exemptFrom.term), label: '승인 학기' })} 학기</div>`,
+        { hint: `* 교수자 변경 혹은 강의계획서 변경 시 심의 대상 · * ${AT.exemptFrom.year}학년도 ${AT.exemptFrom.term}학기 심의 승인 교과목까지 제외 인정` }),
       row('구분', `<span class="fixed-val">${esc(T().fullTitle)}</span>`),
       row('전용강의실 사용', radios(`${o}.room`, ['예', '아니오'], '전용강의실 사용')),
       row('수업목표', textarea(`${o}.objective`, { rows: 3, label: '수업목표' }), { req: true }),
@@ -664,7 +665,7 @@
   function val(s) { return s && String(s).trim() ? nl(s) : '<span class="empty">(미작성)</span>'; }
 
   function buildPreview() {
-    const t = T(), ov = data.overview, b = data.basic;
+    const t = T(), ov = data.overview, b = data.basic, AT = applicationTerm();
     const pick = (cur, opts) => opts.map(o => `${cur === o ? '■' : '□'} ${o}`).join('&nbsp;&nbsp;');
     const sizeTxt = pick(ov.size, ['10명~20명', '21명~30명', '30명 초과']) + (ov.size === '30명 초과' && ov.sizeOver ? ` (${esc(ov.sizeOver)}명)` : '');
     const modeTxt = pick(ov.mode, ['단독', '코티칭', '팀티칭']) + (ov.mode && ov.mode !== '단독' && ov.modeCount ? ` (${esc(ov.modeCount)}명)` : '');
@@ -685,7 +686,7 @@
     }).join('');
     const ck = data.checklist[typeKey] || [];
     return `
-      <h1>2026학년도 2학기 학습자중심수업 개발 및 운영 계획서(${esc(t.code)}용_${esc(t.name)})</h1>
+      <h1>${AT.year}학년도 ${AT.term}학기 학습자중심수업 개발 및 운영 계획서(${esc(t.code)}용_${esc(t.name)})</h1>
       <h2>Ⅰ. 개요</h2>
       <table>
         <tr><th>교과유형</th><td>${pick(ov.courseType, ['전공필수', '전공선택', '교양'])}</td></tr>
