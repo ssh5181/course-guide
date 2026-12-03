@@ -6,6 +6,16 @@
  *        화면에 '추정' 표시가 붙고, 마우스를 올리면 이유가 보입니다.
  */
 
+// 신청 대상 학기와 개설심의 제외 인정 기준 학기 (오늘 날짜로 계산)
+// - 9~12월은 다음 해 1학기, 1~2월은 그해 1학기, 3~8월은 그해 2학기 신청으로 본다
+// - 제외 인정은 '승인 후 2년 이내'이므로 대상 학기에서 2년 전 같은 학기 승인분까지
+//   예) 2026년 12월 → 2027학년도 1학기 신청 → 2025학년도 1학기 심의 승인 교과목까지 제외 인정
+function applicationTerm(now = new Date()) {
+  const y = now.getFullYear(), m = now.getMonth() + 1;
+  const target = m >= 9 ? { year: y + 1, term: 1 } : m <= 2 ? { year: y, term: 1 } : { year: y, term: 2 };
+  return { ...target, exemptFrom: { year: target.year - 2, term: target.term } };
+}
+
 // 공통 진단 체크리스트 앞부분(모든 서식 동일)
 const CHECK_COMMON_HEAD = [
   { group: '학습자중심수업 구성 비율', q: '교과목이 최소 40%(6주) 이상을 학습자중심수업으로 진행되는가' },
