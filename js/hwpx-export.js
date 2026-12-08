@@ -11,23 +11,33 @@
 (function () {
   const TEMPLATE_FILE = { PBL: 'PBL', PJBL: 'PjBL', FL: 'FL', IC_PBL: 'IC-PBL', IC_PJBL: 'IC-PjBL' };
 
-  // 템플릿에 들어가는 칸 수 (표를 늘릴 수 없는 부분)
+  // 칸 수
+  // - applicants: 템플릿 칸이 하나라 여러 명이면 줄을 바꿔 적는다
+  // - interactions: 템플릿에는 2칸, 입력 개수만큼 열을 늘린다(최대 max). 그보다 많으면 마지막 칸에 이어 적는다
+  // - modules: 템플릿에 들어 있는 모듈 표 개수. 그보다 많으면 모듈 1 표를 복제해 늘린다
   const SLOTS = {
     applicants: 1,
-    interactions: 2,
+    interactions: { base: 2, max: 4 },
     modules: { PBL: 2, PJBL: 1, FL: 1, IC_PBL: 1, IC_PJBL: 1 },
+  };
+
+  // 원문 서식의 IC 유형 모듈 제목 (템플릿은 옛 서식 문구)
+  const HEADING_FIX = {
+    IC_PBL: [' 2. PBL모듈 작성(PBL 문제·시나리오)', ' 2. IC-PBL모듈 작성(PBL 문제·시나리오)'],
+    IC_PJBL: [' 2. PjBL모듈 작성(PjBL 조별활동 내용)', ' 2. IC-PjBL모듈 작성(PjBL 조별활동 내용)'],
   };
 
 
   // FL 단계별 활동 요소 체크박스 이름 (FL_STAGES 순서와 같음)
+  // (앞에 모듈 번호 mN_ 을 붙여 쓴다)
   const FL_ELEMENT_KEYS = {
-    pre: ['m1_o_pre_study', 'm1_o_pre_quiz', 'm1_o_pre_note'],
-    intro: ['m1_o_in_ready', 'm1_o_in_mini'],
-    dev: ['m1_o_in_deep', 'm1_o_in_indiv', 'm1_o_in_team'],
-    close: ['m1_o_in_feedback', 'm1_o_in_review'],
-    post: ['m1_o_post_task', 'm1_o_post_reflect', 'm1_o_post_portfolio'],
+    pre: ['o_pre_study', 'o_pre_quiz', 'o_pre_note'],
+    intro: ['o_in_ready', 'o_in_mini'],
+    dev: ['o_in_deep', 'o_in_indiv', 'o_in_team'],
+    close: ['o_in_feedback', 'o_in_review'],
+    post: ['o_post_task', 'o_post_reflect', 'o_post_portfolio'],
   };
-  const FL_STAGE_TEXT_KEYS = { pre: 'm1_pre_eval', intro: 'm1_in_intro', dev: 'm1_in_main', close: 'm1_in_wrap', post: 'm1_post' };
+  const FL_STAGE_TEXT_KEYS = { pre: 'pre_eval', intro: 'in_intro', dev: 'in_main', close: 'in_wrap', post: 'post' };
 
   const s = v => (v == null ? '' : String(v));
   const joinLines = list => list.map(s).filter(x => x.trim()).join('\n');
@@ -42,6 +52,9 @@
     }
     return out;
   }
+
+  // 상호작용 표에 쓸 칸 수: 입력 행 수만큼(최소 2, 최대 4)
+  const interactionCols = rows => Math.min(SLOTS.interactions.max, Math.max(SLOTS.interactions.base, rows.length));
 
   function buildValues(typeKey, data) {
     const t = FORM_TYPES[typeKey];
@@ -120,9 +133,10 @@
       }
     });
 
-    // 다. 상호작용 (템플릿 2행)
+    // 다. 상호작용 (입력 개수만큼 열을 늘린 표)
     for (const [key, prefix] of [['tl', 'ti'], ['ll', 'll']]) {
-      foldRows(data.interactions[key], SLOTS.interactions, ['session', 'method', 'media']).forEach((r, i) => {
+      const rows = data.interactions[key];
+      foldRows(rows, interactionCols(rows), ['session', 'method', 'media']).forEach((r, i) => {
         v[`${prefix}_session_${i + 1}`] = s(r.session);
         v[`${prefix}_method_${i + 1}`] = s(r.method);
         v[`${prefix}_media_${i + 1}`] = s(r.media);
@@ -136,8 +150,8 @@
       v[`w${i + 1}_detail`] = s(w.detail);
     });
 
-    // 2. 모듈 (템플릿에 있는 개수만)
-    const mods = data.modules[t.moduleKind].slice(0, SLOTS.modules[typeKey]);
+    // 2. 모듈 (입력한 개수만큼. 템플릿보다 많으면 expandModules 가 표를 복제한다)
+    const mods = data.modules[t.moduleKind];
     mods.forEach((m, i) => {
       const p = `m${i + 1}_`;
       if (t.moduleKind === 'pbl') {
@@ -145,13 +159,14 @@
       } else if (t.moduleKind === 'pjbl') {
         Object.assign(v, { [p + 'topic']: s(m.topic), [p + 'goal']: s(m.goal), [p + 'weeks']: s(m.weeks), [p + 'team_activity']: s(m.activity) });
       } else {
+        const pre = m.pre || {};
         Object.assign(v, {
-          m1_content: s(m.content), m1_objective: s(m.goal),
-          m1_pre_session: s(m.pre.session), m1_pre_mode: s(m.pre.mode), m1_pre_topic: s(m.pre.topic),
-          m1_pre_goal: s(m.pre.objective), m1_pre_extra: s(m.pre.extra), m1_pre_body: s(m.pre.body),
+          [p + 'content']: s(m.content), [p + 'objective']: s(m.goal),
+          [p + 'pre_session']: s(pre.session), [p + 'pre_mode']: s(pre.mode), [p + 'pre_topic']: s(pre.topic),
+          [p + 'pre_goal']: s(pre.objective), [p + 'pre_extra']: s(pre.extra), [p + 'pre_body']: s(pre.body),
         });
-        for (const [stage, keys] of Object.entries(FL_ELEMENT_KEYS)) keys.forEach((k, ei) => { v[k] = !!(m.elements && m.elements[`${stage}_${ei}`]); });
-        for (const [stage, k] of Object.entries(FL_STAGE_TEXT_KEYS)) v[k] = s(m.stages && m.stages[stage]);
+        for (const [stage, keys] of Object.entries(FL_ELEMENT_KEYS)) keys.forEach((k, ei) => { v[p + k] = !!(m.elements && m.elements[`${stage}_${ei}`]); });
+        for (const [stage, k] of Object.entries(FL_STAGE_TEXT_KEYS)) v[p + k] = s(m.stages && m.stages[stage]);
       }
     });
 
@@ -192,6 +207,98 @@
     return xml;
   }
 
+  // ---- 표 늘리기 (템플릿 XML 을 값 채우기 전에 고친다) ----
+
+  // 상호작용 표(prefix: ti | ll)의 입력 열을 2개에서 n개로 늘린다.
+  // 첫 입력 칸(가운데 테두리)을 2~n-1번째로, 마지막 칸(오른쪽 테두리)을 n번째로 복제하고 폭을 똑같이 나눈다.
+  function expandInteractionTable(xml, prefix, n) {
+    const base = SLOTS.interactions.base;
+    if (n <= base) return xml;
+    const key = `{{${prefix}_session_1}}`;
+    const at = xml.indexOf(key);
+    if (at < 0) return xml;
+    const start = xml.lastIndexOf('<hp:tbl ', at);
+    const end = xml.indexOf('</hp:tbl>', at) + '</hp:tbl>'.length;
+    let tbl = xml.slice(start, end);
+    const widthOf = tc => +tc.match(/<hp:cellSz width="(\d+)"/)[1];
+    tbl = tbl.replace(/(<hp:tbl [^>]*?)colCnt="\d+"/, `$1colCnt="${n + 1}"`);
+    tbl = tbl.replace(/<hp:tr>([\s\S]*?)<\/hp:tr>/g, (whole, inner) => {
+      const tcs = inner.match(/<hp:tc [\s\S]*?<\/hp:tc>/g) || [];
+      if (tcs.length === 1) return whole.replace(/colSpan="\d+"/, `colSpan="${n + 1}"`); // 제목 줄
+      if (tcs.length !== base + 1) return whole;
+      const [label, mid, last] = tcs;
+      const total = widthOf(mid) + widthOf(last);
+      const w = Math.floor(total / n);
+      const cells = [];
+      for (let j = 1; j <= n; j++) {
+        const src = j < n ? mid : last;
+        const from = j < n ? 1 : base;
+        const width = j < n ? w : total - w * (n - 1);
+        cells.push(src
+          .replace(new RegExp(`\\{\\{${prefix}_(session|method|media)_${from}\\}\\}`, 'g'), `{{${prefix}_$1_${j}}}`)
+          .replace(/colAddr="\d+"/, `colAddr="${j}"`)
+          .replace(/<hp:cellSz width="\d+"/, `<hp:cellSz width="${width}"`));
+      }
+      return `<hp:tr>${label}${cells.join('')}</hp:tr>`;
+    });
+    return xml.slice(0, start) + tbl + xml.slice(end);
+  }
+
+  // 구역(section) 맨 바깥 문단들의 [시작, 끝] 위치
+  function topParagraphs(xml) {
+    const out = [];
+    const re = /<(\/?)hp:(p|tbl)\b[^>]*?(\/?)>/g;
+    const open = xml.indexOf('>', xml.indexOf('<hs:sec')) + 1;
+    re.lastIndex = open;
+    let depth = 0, st = -1, m;
+    while ((m = re.exec(xml))) {
+      if (m[3]) continue;
+      if (!m[1]) { if (depth === 0 && m[2] === 'p') st = m.index; depth++; }
+      else { depth--; if (depth === 0 && m[2] === 'p') out.push([st, re.lastIndex]); }
+    }
+    return out;
+  }
+  const paraText = seg => (seg.match(/<hp:t>[^<]*/g) || []).map(x => x.slice(6)).join('');
+
+  // 모듈 표(제목 문단 + 안내 문단 + 표 문단)를 입력 개수만큼 복제한다.
+  // 새 모듈은 모듈 1 묶음을 복사해 제목 번호·칸 이름(m1_ → mN_)을 바꾸고, 새 쪽에서 시작한다.
+  let tblSeq = 0;
+  function expandModules(xml, slots, n) {
+    if (n <= slots) return xml;
+    const HEAD = /(\d+)\) (PBL 모듈|PjBL 모듈|FL 수업구성) (\d+)/;
+    const paras = topParagraphs(xml);
+    const first = paras.findIndex(([a, b]) => /^\s*1\) (PBL 모듈|PjBL 모듈|FL 수업구성) 1\s*$/.test(paraText(xml.slice(a, b))));
+    if (first < 0 || !paras[first + 2] || !xml.slice(...paras[first + 2]).includes('<hp:tbl')) return xml;
+    const block = xml.slice(paras[first][0], paras[first + 2][1]);
+    const insertAt = paras[first + 3 * slots - 1][1];
+    const dropLayout = seg => seg.replace(/<hp:linesegarray>[\s\S]*?<\/hp:linesegarray>/g, '');
+    let added = '';
+    for (let k = slots + 1; k <= n; k++) {
+      const headEnd = paras[first][1] - paras[first][0];
+      const guideEnd = paras[first + 1][1] - paras[first][0];
+      let head = dropLayout(block.slice(0, headEnd))
+        .replace(/pageBreak="0"/, 'pageBreak="1"')
+        .replace(HEAD, `${k}) $2 ${k}`);
+      const guide = dropLayout(block.slice(headEnd, guideEnd));
+      const table = block.slice(guideEnd)
+        .replace(/\{\{m1_/g, `{{m${k}_`)
+        .replace(/name="m1_/g, `name="m${k}_`)
+        .replace(/(<hp:tbl id=")(\d+)"/g, (_, a, id) => `${a}${(+id + 7919 * k + (++tblSeq)) % 2000000000}"`);
+      added += head + guide + table;
+    }
+    return xml.slice(0, insertAt) + added + xml.slice(insertAt);
+  }
+
+  function prepareSection(xml, typeKey, data) {
+    const t = FORM_TYPES[typeKey];
+    xml = expandInteractionTable(xml, 'ti', interactionCols(data.interactions.tl));
+    xml = expandInteractionTable(xml, 'll', interactionCols(data.interactions.ll));
+    xml = expandModules(xml, SLOTS.modules[typeKey], data.modules[t.moduleKind].length);
+    const fix = HEADING_FIX[typeKey];
+    if (fix) xml = xml.split(`<hp:t>${fix[0]}</hp:t>`).join(`<hp:t>${fix[1]}</hp:t>`);
+    return xml;
+  }
+
   async function buildHwpx(typeKey, data) {
     if (typeof JSZip === 'undefined') throw new Error('압축 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
     const res = await fetch(`./templates/form-${TEMPLATE_FILE[typeKey]}.hwpx`, { cache: 'no-cache' });
@@ -204,7 +311,7 @@
       const entry = src.files[name];
       if (entry.dir) continue;
       if (/^Contents\/section\d+\.xml$/.test(name)) {
-        out.file(name, fillSection(await entry.async('string'), values), { compression: 'DEFLATE' });
+        out.file(name, fillSection(prepareSection(await entry.async('string'), typeKey, data), values), { compression: 'DEFLATE' });
       } else {
         out.file(name, await entry.async('uint8array'), { compression: name === 'mimetype' ? 'STORE' : 'DEFLATE' });
       }
@@ -212,18 +319,15 @@
     return out.generateAsync({ type: 'blob', mimeType: 'application/hwp+zip' });
   }
 
-  // 템플릿 칸보다 많이 입력해 일부가 합쳐지거나 빠지는 부분 안내
+  // 템플릿 칸보다 많이 입력해 일부가 합쳐지는 부분 안내
   function overflowNotes(typeKey, data) {
-    const t = FORM_TYPES[typeKey];
     const notes = [];
     const apN = data.applicants.filter(a => Object.values(a).some(x => s(x).trim())).length;
     if (apN > SLOTS.applicants) notes.push(`신청자 ${apN}명은 한 칸에 줄을 바꿔 적었습니다.`);
     for (const [key, label] of [['tl', '교수자·학습자 상호작용'], ['ll', '학습자·학습자 상호작용']]) {
-      if (data.interactions[key].length > SLOTS.interactions) notes.push(`${label} 3행부터는 2행 칸에 이어 적었습니다.`);
+      const max = SLOTS.interactions.max;
+      if (data.interactions[key].length > max) notes.push(`${label} ${max + 1}행부터는 ${max}번째 칸에 이어 적었습니다.`);
     }
-    const mods = data.modules[t.moduleKind];
-    const slot = SLOTS.modules[typeKey];
-    if (mods.length > slot) notes.push(`서식에는 모듈 칸이 ${slot}개라 ${slot + 1}번째 모듈부터는 들어가지 않았습니다. 한글에서 모듈 표를 복사해 붙여 넣어 주세요.`);
     return notes;
   }
 
@@ -241,5 +345,5 @@
     return overflowNotes(typeKey, data);
   }
 
-  window.HwpxExport = { buildValues, fillSection, buildHwpx, download, overflowNotes, SLOTS };
+  window.HwpxExport = { buildValues, fillSection, prepareSection, buildHwpx, download, overflowNotes, SLOTS };
 })();
