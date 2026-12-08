@@ -297,8 +297,13 @@
       `<h4 class="h4">전체 수업 평가 계획</h4>${overall}<h4 class="h4">${esc(T().code)} 수업 평가 계획${guess('evalDetail')}</h4>${detail}`);
   }
 
+  const MAX_INTERACTIONS = 4; // hwpx 표에서 열을 늘려 넣는 최대 개수
+
   function interactionTable(key, title) {
     const list = data.interactions[key];
+    const addBtn = list.length < MAX_INTERACTIONS
+      ? `<button type="button" class="add-btn" data-action="add-interaction" data-key="${key}">+ 행 추가</button>`
+      : `<span class="hint">최대 ${MAX_INTERACTIONS}개까지 작성할 수 있습니다.</span>`;
     return `<h4 class="h4">${title}</h4>
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th class="w-24">차시</th><th>방법</th><th>활용 매체</th><th class="w-12"></th></tr></thead>
@@ -309,7 +314,7 @@
           <td>${list.length > 1 ? `<button type="button" class="link-btn" data-action="remove-interaction" data-key="${key}" data-index="${i}" aria-label="행 삭제">✕</button>` : ''}</td>
         </tr>`).join('')}</tbody>
       </table></div>
-      <div class="ex-row"><button type="button" class="add-btn" data-action="add-interaction" data-key="${key}">+ 행 추가</button>${exGroupBtn([`interactions.${key}.`])}</div>`;
+      <div class="ex-row">${addBtn}${exGroupBtn([`interactions.${key}.`])}</div>`;
   }
 
   function renderInteraction() {
@@ -345,10 +350,10 @@
     const c = T().code;
     let title, sub;
     if (kind === 'pbl') {
-      title = `2. ${c === 'IC-PBL' ? 'PBL' : 'PBL'}모듈 작성 (PBL 문제·시나리오)`;
+      title = `2. ${c === 'IC-PBL' ? 'IC-PBL' : 'PBL'}모듈 작성 (PBL 문제·시나리오)`;
       sub = T().minModules >= 2 ? '제작한 PBL 문제·시나리오 개수만큼 작성합니다(최소 2개 이상).' : '제작한 PBL 문제·시나리오 개수만큼 작성합니다.';
     } else if (kind === 'pjbl') {
-      title = '2. PjBL모듈 작성 (PjBL 조별활동 내용)';
+      title = `2. ${c === 'IC-PjBL' ? 'IC-PjBL' : 'PjBL'}모듈 작성 (PjBL 조별활동 내용)`;
       sub = '프로젝트 최종 산출물 도출을 위한 조별활동 주제(내용)를 기술합니다.';
     } else {
       title = '2. FL 수업구성';
@@ -410,9 +415,7 @@
         ${body}
       </div>`;
     }).join('');
-    const slots = window.HwpxExport ? window.HwpxExport.SLOTS.modules[typeKey] : list.length;
-    const warn = (list.length < T().minModules ? `<p class="warn">이 서식은 모듈을 최소 ${T().minModules}개 작성해야 합니다.</p>` : '') +
-      (list.length > slots ? `<p class="warn">hwpx 서식에는 ${label} 칸이 ${slots}개뿐이라 ${slots + 1}번째부터는 내려받은 파일에 들어가지 않습니다. 한글에서 표를 복사해 붙여 넣어 주세요.</p>` : '');
+    const warn = list.length < T().minModules ? `<p class="warn">이 서식은 모듈을 최소 ${T().minModules}개 작성해야 합니다.</p>` : '';
     return section('sec-modules', title + guess('modules'), warn + cards + `<button type="button" class="add-btn" data-action="add-module">+ ${label} 추가</button>`, sub);
   }
 
@@ -767,7 +770,7 @@
       <h4>라. 수업 진행 계획</h4>
       <table><tr><th>주차</th><th>수업 내용</th><th>수업방식</th><th>세부내용</th></tr>
         ${data.weeks.map((w, i) => `<tr><td class="c">${i + 1}</td><td>${nl(w.content)}</td><td class="c">${esc(w.method)}</td><td>${nl(w.detail)}</td></tr>`).join('')}</table>
-      <h3>2. ${t.moduleKind === 'fl' ? 'FL 수업구성' : t.moduleKind === 'pbl' ? 'PBL모듈 작성(PBL 문제·시나리오)' : 'PjBL모듈 작성(PjBL 조별활동 내용)'}</h3>
+      <h3>2. ${t.moduleKind === 'fl' ? 'FL 수업구성' : `${t.ic ? 'IC-' : ''}${t.moduleKind === 'pbl' ? 'PBL모듈 작성(PBL 문제·시나리오)' : 'PjBL모듈 작성(PjBL 조별활동 내용)'}`}</h3>
       ${mods}
       <h2>학습자중심수업(${esc(t.code)}) 진단 체크리스트</h2>
       <table><tr><th>평가항목</th><th>문항</th><th>예</th><th>아니오</th></tr>
@@ -824,7 +827,9 @@
     switch (a) {
       case 'add-applicant': data.applicants.push({ name: '', affil: '', office: '', mobile: '', email: '' }); break;
       case 'remove-applicant': data.applicants.splice(i, 1); break;
-      case 'add-interaction': data.interactions[btn.dataset.key].push({ session: '', method: '', media: '' }); break;
+      case 'add-interaction':
+        if (data.interactions[btn.dataset.key].length >= MAX_INTERACTIONS) return;
+        data.interactions[btn.dataset.key].push({ session: '', method: '', media: '' }); break;
       case 'remove-interaction': data.interactions[btn.dataset.key].splice(i, 1); break;
       case 'add-module': data.modules[kind].push(emptyModule(kind)); break;
       case 'remove-module':
